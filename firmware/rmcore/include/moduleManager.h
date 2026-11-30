@@ -105,7 +105,13 @@ class ModuleManager {
         */
         void setPolyphony(uint8_t poly);
 
+        /** @brief  Set the directory from which plugin shared libraries are loaded
+            @param  path    Directory path
+        */
+        void setPluginPath(const std::string& path);
+
     private:
         uint8_t m_poly = 1;
+        std::string m_pluginPath = "./plugins"; // Directory containing plugin shared libraries
         std::map<const std::string, Module*> m_modules; // Map of module pointers, indexed by uuid
 };

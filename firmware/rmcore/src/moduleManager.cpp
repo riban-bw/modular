@@ -16,6 +16,10 @@
 
 namespace fs = std::filesystem;
 
+void ModuleManager::setPluginPath(const std::string& path) {
+    m_pluginPath = path;
+}
+
 ModuleManager& ModuleManager::get() {
     static ModuleManager manager;
     return manager;
@@ -33,17 +37,17 @@ Module* ModuleManager::getModule(std::string uuid) {
 
 std::vector<std::string> ModuleManager::getAvailableModules() {
     std::vector<std::string> soFiles;
-    for (const auto& entry : fs::directory_iterator("./plugins")) {
+    std::error_code ec;
+    for (const auto& entry : fs::directory_iterator(m_pluginPath, ec)) {
         if (entry.is_regular_file() && entry.path().extension() == ".so") {
-            std::string name = entry.path().string();
-            if (name.rfind("./plugins/lib", 0) != 0)
+            std::string name = entry.path().stem().string(); // e.g. libvco
+            if (name.rfind("lib", 0) != 0)
                 continue;
-            if (name.size() < 3 || name.compare(name.size() - 3, 3, ".so") != 0)
-                continue;
-            name = name.substr(13, name.size() - 16);
-            soFiles.push_back(name);
+            soFiles.push_back(name.substr(3));
         }
     }
+    if (ec)
+        error("Failed to read plugin directory %s: %s\n", m_pluginPath.c_str(), ec.message().c_str());
     return soFiles;
 }
 
@@ -54,7 +58,7 @@ Module* ModuleManager::addModule(const std::string& type, const std::string& uui
         return nullptr;
     }
     // Try to open an instance of this plugin from its shared lib
-    std::string path = "./plugins/lib" + type + ".so";
+    std::string path = m_pluginPath + "/lib" + type + ".so";
     void* handle = dlopen(path.c_str(), RTLD_LAZY);
     if (!handle) {
         error("Failed to open instance of plugin %s: %s\n", path.c_str(), dlerror());

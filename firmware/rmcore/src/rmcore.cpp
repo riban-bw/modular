@@ -49,7 +49,7 @@ struct PANEL_T {
     Module* module; // Pointer to module object
 };
 
-static const char* historyFile = ".rmcore_cli_history";
+std::string g_historyFile; // CLI history file path (within config directory)
 const char* swState[] = {"Release", "Press", "Bold", "Long", "", "Long"};
 uint8_t g_poly = 0xff; // Current polyphony
 jack_client_t* g_jackClient;
@@ -67,7 +67,42 @@ std::time_t g_panelStart = 0; // Scheduled time to set modules to run mode
 int g_exitCode = 0; // Program exit code. Set before calling handleSignal
 bool g_run = true; // False to exit main loop
 
-static const std::string CONFIG_PATH = std::getenv("HOME") + std::string("/modular/config");
+std::string g_configOverride; // Configuration directory from command line
+std::string g_configPath; // Directory holding user configuration and snapshots, set by initConfigPath()
+std::string g_pluginPath; // Directory holding plugin shared libraries (overrides default search)
+
+// Function to determine the user configuration directory
+//  Precedence: --config option, $XDG_CONFIG_HOME/rmcore, $HOME/.config/rmcore, ./config
+void initConfigPath(const std::string& override) {
+    if (!override.empty()) {
+        g_configPath = override;
+    } else if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg && *xdg) {
+        g_configPath = std::string(xdg) + "/rmcore";
+    } else if (const char* home = std::getenv("HOME"); home && *home) {
+        g_configPath = std::string(home) + "/.config/rmcore";
+    } else {
+        g_configPath = "./config";
+        error("Neither XDG_CONFIG_HOME nor HOME are set - using %s\n", g_configPath.c_str());
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(g_configPath, ec);
+    if (ec)
+        error("Failed to create configuration directory %s: %s\n", g_configPath.c_str(), ec.message().c_str());
+    g_historyFile = g_configPath + "/cli_history";
+}
+
+// Function to copy the default configuration to the user configuration directory if it does not exist
+void seedConfig(const std::string& path) {
+    if (std::filesystem::exists(path))
+        return;
+    for (const char* src : {RMCORE_DEFAULT_CONFIG, RMCORE_SOURCE_CONFIG}) {
+        std::error_code ec;
+        if (std::filesystem::exists(src) && std::filesystem::copy_file(src, path, ec)) {
+            info("Created configuration %s from %s\n", path.c_str(), src);
+            return;
+        }
+    }
+}
 
 /*  TODO
     Initialise display
@@ -95,6 +130,8 @@ void print_help() {
     info("\t-p --poly\tSet the polyphony (1..%u)\n", MAX_POLY);
     info("\t-P --port\tSet the serial port (default: /dev/ttyS0)\n");
     info("\t-s --snapshot\tLoad a snapshot state from file\n");
+    info("\t-c --config\tSet the configuration directory (default: $XDG_CONFIG_HOME/rmcore or ~/.config/rmcore)\n");
+    info("\t-L --plugins\tSet the plugin directory (default: ./plugins if present, else %s)\n", RMCORE_PLUGIN_DIR);
     info("\t-v --version\tShow version\n");
     info("\t-V --verbose\tSet verbose level (0:silent, 1:error, 2:info, 3:debug\n");
     info("\t-h --help\tShow this help\n");
@@ -177,7 +214,7 @@ bool disconnect(std::string source, std::string destination) {
 // Function to save model state to a file
 void saveState(const std::string& filename) {
 
-    std::string path = CONFIG_PATH + std::string("/snapshots/");
+    std::string path = g_configPath + std::string("/snapshots/");
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
@@ -254,7 +291,7 @@ void saveState(const std::string& filename) {
 
 // Function to load a model state from a file
 void loadState(const std::string& filename) {
-    std::string path = CONFIG_PATH + std::string("/snapshots/") + filename + std::string(".rms");
+    std::string path = g_configPath + std::string("/snapshots/") + filename + std::string(".rms");
     std::ifstream file(path);
     if (!file.is_open()) {
         error("Failed to open snapshot file %s!\n", path.c_str());
@@ -299,15 +336,10 @@ void loadState(const std::string& filename) {
 
 // Function to load configuration from a file
 void loadConfig() {
-    /* Could use standard linux config file location
-    std::string getUserConfigPath("rmcore");
-    const char* xdgConfigHome = std::getenv("XDG_CONFIG_HOME");
-    std::string base = xdgConfigHome ? xdgConfigHome : std::getenv("HOME") + std::string("/.config");    
-    */
-
     debug("Load Configuration\n");
 
-    std::string path = CONFIG_PATH + std::string("/config.json");
+    std::string path = g_configPath + std::string("/config.json");
+    seedConfig(path);
     std::ifstream file(path);
     if (!file.is_open()) {
         error("Failed to open configuration %s.\n", path.c_str());
@@ -343,14 +375,14 @@ void loadConfig() {
 
 // Function to save configuration to a file
 void saveConfig() {
-    std::string path = CONFIG_PATH;
+    std::string path = g_configPath;
     if (!std::filesystem::exists(path)) {
         std::filesystem::create_directories(path);
     }
 
     // Open a file for writing the connections
     path += std::string("/config.json");
-    std::ofstream file("path");
+    std::ofstream file(path);
     if (!file) {
         error("Failed to open configuration %s\n", path.c_str());
         return;
@@ -362,16 +394,18 @@ void saveConfig() {
 
 bool parseCmdline(int argc, char** argv) {
     static struct option long_options[] = {
-        {"poly", no_argument, 0, 'p'},
-        {"port", no_argument, 0, 'P'},
-        {"snapshot", no_argument, 0, 's'},
-        {"verbose", no_argument, 0, 'V'},
+        {"poly", required_argument, 0, 'p'},
+        {"port", required_argument, 0, 'P'},
+        {"snapshot", required_argument, 0, 's'},
+        {"verbose", required_argument, 0, 'V'},
+        {"config", required_argument, 0, 'c'},
+        {"plugins", required_argument, 0, 'L'},
         {"version", no_argument, 0, 'v'},
         {"help", no_argument, 0, 'h'},
         {0, 0, 0, 0}
     };
     int opt, option_index;
-    while ((opt = getopt_long (argc, argv, "hvp:P:s:V:w:?", long_options, &option_index)) != -1) {
+    while ((opt = getopt_long (argc, argv, "hvp:P:s:V:c:L:?", long_options, &option_index)) != -1) {
         switch (opt) {
             case 'V': 
                 if (optarg)
@@ -397,7 +431,15 @@ bool parseCmdline(int argc, char** argv) {
                 if (optarg)
                     g_stateName = optarg;
                 break;
-            case '?':
+            case 'c':
+                if (optarg)
+                    g_configOverride = optarg;
+                break;
+            case 'L':
+                if (optarg)
+                    g_pluginPath = optarg;
+                break;
+            case '?': print_help(); g_exitCode = 1; return true;
             case 'h': print_help(); return true;
             case 'v': print_version(); return true;
         }
@@ -420,7 +462,7 @@ void handleSignal(int signal) {
         saveState("last_state");
         saveConfig();
         cleanup();
-        write_history(historyFile);
+        write_history(g_historyFile.c_str());
         info("Exit rmcore\n");
         std::exit(g_exitCode);
     }
@@ -834,7 +876,14 @@ int main(int argc, char** argv) {
     std::signal(SIGINT, handleSignal);
 
     if(parseCmdline(argc, argv))
-        return -1;
+        return g_exitCode;
+
+    initConfigPath(g_configOverride);
+    if (g_pluginPath.empty())
+        g_pluginPath = std::filesystem::is_directory("./plugins") ? "./plugins" : RMCORE_PLUGIN_DIR;
+    g_moduleManager.setPluginPath(g_pluginPath);
+    info("Configuration directory: %s\n", g_configPath.c_str());
+    info("Plugin directory: %s\n", g_pluginPath.c_str());
 
     loadConfig();
     if (g_poly == 0xff)
@@ -845,7 +894,7 @@ int main(int argc, char** argv) {
     g_usart = new USART(g_portName.c_str(), B1152000);
 
     // Initialise CLI
-    read_history(historyFile);
+    read_history(g_historyFile.c_str());
     rl_callback_handler_install("rmcore> ", handleCli);
     fd_set fds;
 

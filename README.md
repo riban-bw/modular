@@ -25,15 +25,16 @@ There are two core elements to _riban modular_: Hardware panels (including the f
 
 The core code runs on a Raspberry Pi (4 or later), running [DietPi](https://dietpi.com/) operating system. CMake is used as the build tool. We use some modules from Bogaudio so have a dependancy on their source code with a small patch to exclude the GUI code. To compile the code:
 
-- Install dependencies, e.g. `sudo apt install build-essentials libjack-jackd2-dev git cmake nlohmann-json3-dev`
+- Install dependencies, e.g. `sudo apt install build-essential libjack-jackd2-dev libreadline-dev git cmake nlohmann-json3-dev`
 - Clone this repository, e.g. `git clone --recursive https://github.com/riban-bw/modular.git`
 - Change to the directory, e.g. `cd modular/firmware/rmcore`
-- Create a build directory, e.g. `mkdir build`
-- Change to the build directory, e.g. `cd build`
-- Create build files, e.g. `cmake ..`
-- Build executable, e.g. `make`
+- Create build files, e.g. `cmake -B build` (defaults to a Release build; use `-DCMAKE_BUILD_TYPE=Debug` for a debug build)
+- Build, e.g. `cmake --build build -j4`
+- Optionally install, e.g. `sudo cmake --install build`
 
-An executable file called _rmcore_ is creaed in the build directory. This may be run with optional command line options, e.g. `rmcore -h` to show help / usage.
+An executable file called _rmcore_ is created in the build directory. This may be run with optional command line options, e.g. `rmcore -h` to show help / usage. When run from the build directory, plugins are loaded from `./plugins`, otherwise from the installed plugin directory (`/usr/local/lib/rmcore/plugins` by default). Use `--plugins <dir>` to override.
+
+User configuration and snapshots are stored in `$XDG_CONFIG_HOME/rmcore` (normally `~/.config/rmcore`). Use `--config <dir>` to override. On first run the default [config/config.json](config/config.json) is copied there. (Earlier versions used `~/modular/config` - copy any snapshots from there or run with `--config ~/modular/config`.)
 
 ### Panels
 

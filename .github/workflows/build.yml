@@ -1,0 +1,67 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  rmcore:
+    name: rmcore (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # arm64 matches the Raspberry Pi target
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake libjack-jackd2-dev libreadline-dev nlohmann-json3-dev
+
+      - name: Configure
+        run: cmake -S firmware/rmcore -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j"$(nproc)"
+
+      - name: Install
+        run: cmake --install build --prefix "$RUNNER_TEMP/rmcore"
+
+      - name: Smoke test
+        run: |
+          "$RUNNER_TEMP/rmcore/bin/rmcore" --version
+          ls "$RUNNER_TEMP/rmcore/lib/rmcore/plugins"
+
+  firmware:
+    name: firmware (${{ matrix.project }})
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [brain, generic_panel_f103]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ runner.os }}-${{ hashFiles('firmware/*/platformio.ini') }}
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build
+        run: pio run -d firmware/${{ matrix.project }}

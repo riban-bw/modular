@@ -1,7 +1,6 @@
 [submodule "BogaudioModules"]
 	path = firmware/rmcore/plugins/BogaudioModules
-	url = git@github.com:riban-bw/BogaudioModules.git
-[submodule "plugins/BogaudioModules"]
+	url = https://github.com/riban-bw/BogaudioModules.git
 	branch = riban_modular
 [submodule "firmware/rmcore/plugins/include/MoogLadders"]
 	path = firmware/rmcore/plugins/include/MoogLadders

@@ -14,14 +14,18 @@
 #include <random> // Provides random number generator, e.g. for noise
 #include <fstream> // Provides ofstream for writing file
 #include <cstdint> // Provides fixed sized integer types
+#include <iostream> // Provides std::cerr
+#include <vector> // Provides std::vector
 
 #define SAMPLERATE 48000
 #define PI 3.141592653589793238462643383279502884L
 #define WAVETABLE_FREQ 1
 #define WAVETABLE_SIZE SAMPLERATE / WAVETABLE_FREQ
 
-int main() {
-    float wavetable[5][WAVETABLE_SIZE];
+int main(int argc, char** argv) {
+    const char* outPath = argc > 1 ? argv[1] : "wavetable.h";
+    // Allocate on heap - 5 x 48000 floats is too large for some default stack sizes
+    std::vector<std::vector<float>> wavetable(5, std::vector<float>(WAVETABLE_SIZE));
     double step;
     uint32_t i, j;
     double wavetableSize = static_cast<double>(WAVETABLE_SIZE);
@@ -62,7 +66,11 @@ int main() {
         wavetable[WAVEFORM_SQU][i] = 1.0;
     }
 
-    std::ofstream file("../include/wavetable.h");
+    std::ofstream file(outPath);
+    if (!file) {
+        std::cerr << "Failed to open " << outPath << " for writing\n";
+        return 1;
+    }
     file << "/*  riban modular\n";
     file << "    Copyright 2023-2025 riban ltd <info@riban.co.uk>\n\n";
     file << "    This file is part of riban modular.\n";
@@ -82,4 +90,5 @@ int main() {
     }
     file << "};\n";
     file.close();
+    return file ? 0 : 1;
 }
