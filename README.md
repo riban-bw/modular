@@ -19,35 +19,160 @@ Hardware panels are required to interface with the firmware. See the [wiki](http
 
 ## Building
 
-There are two core elements to _riban modular_: Hardware panels (including the firmware that runs on them) and the core. Panel firmware is written in C++ for the STMicroelectronics STM32 range of ARM based microcontrollers. The core is written in C++ for the Raspberry Pi ARM based SBC. VSCode IDE is used by the developer with plugins including platformio, which provides the build platform for the STM32 firmware. VSCode is run on a development PC, connected via ssh to the target (Raspberry Pi) platform.
+There are two parts to _riban modular_:
 
-### Core
+- **rmcore** - the core application, written in C++, which runs on the Raspberry Pi and does the audio processing.
+- **Firmware** - C++ for the STM32F103 microcontrollers in the _Brain_ and in each hardware panel, built with [PlatformIO](https://platformio.org/).
 
-The core code runs on a Raspberry Pi (4 or later), running [DietPi](https://dietpi.com/) operating system. CMake is used as the build tool. We use some modules from Bogaudio so have a dependancy on their source code with a small patch to exclude the GUI code. To compile the code:
+Everything can be installed, configured and built from the command line. The instructions below assume a Debian based OS such as [DietPi](https://dietpi.com/) or Raspberry Pi OS. The firmware can be built on the Raspberry Pi or on any Linux PC.
 
-- Install dependencies, e.g. `sudo apt install build-essential libjack-jackd2-dev libreadline-dev git cmake nlohmann-json3-dev`
-- Clone this repository, e.g. `git clone --recursive https://github.com/riban-bw/modular.git`
-- Change to the directory, e.g. `cd modular/firmware/rmcore`
-- Create build files, e.g. `cmake -B build` (defaults to a Release build; use `-DCMAKE_BUILD_TYPE=Debug` for a debug build)
-- Build, e.g. `cmake --build build -j4`
-- Optionally install, e.g. `sudo cmake --install build`
+### Get the source
 
-An executable file called _rmcore_ is created in the build directory. This may be run with optional command line options, e.g. `rmcore -h` to show help / usage. When run from the build directory, plugins are loaded from `./plugins`, otherwise from the installed plugin directory (`/usr/local/lib/rmcore/plugins` by default). Use `--plugins <dir>` to override.
+The core depends on two git submodules (Bogaudio DSP code with a small patch to exclude the GUI code, and MoogLadders), so clone recursively:
 
-User configuration and snapshots are stored in `$XDG_CONFIG_HOME/rmcore` (normally `~/.config/rmcore`). Use `--config <dir>` to override. On first run the default [config/config.json](config/config.json) is copied there. (Earlier versions used `~/modular/config` - copy any snapshots from there or run with `--config ~/modular/config`.)
+```
+git clone --recursive https://github.com/riban-bw/modular.git
+cd modular
+```
 
-### Panels
+If you have already cloned without `--recursive`, fetch the submodules with `git submodule update --init`.
 
-Each panel has a platformio configuration. These build instructions are for platformio within vscode IDE. (You could just use platformio directly.) I have written up a [guide](https://github.com/riban-bw/blog/wiki/STM32--development-on-PlatformIO-in-VSCode-on-64-bi-ARM) to using platformio within vscode over ssh to a Raspberry Pi to develop STM32 code. Follow that guide to get a working build environment. There are sepearate platformio projects for each panel, defined by a _platformio.ini_ file in the panel's firmware directory.
+### Core (rmcore)
 
-- Within vscode, click on the platformio icon in the left toolbar.
-- Click on "Open Folder" and open the panel directory.
-- If this is the first time, platformio will download and install the STM32 toolkit which may take several minutes.
-- Click on the tick icon in the bottom toolbar to build the project. First time build may take longer as it builds all the dependant libraries.
+rmcore runs on a Raspberry Pi 4 or later. It is built with CMake.
 
-To switch panels, use vscode file menu, open folder... Each time a new panel project is opened for the first time, platformio takes some time to configure. (Even on subsequent switches, platformio can take some time to open a project.)
+#### Install dependencies
 
-Be aware that rmcore is within the firmware directory but is not a panel firmware and should be built as described in the [above section](#core).
+```
+sudo apt install build-essential cmake git libjack-jackd2-dev libreadline-dev nlohmann-json3-dev jackd2
+```
+
+#### Configure
+
+```
+cmake -S firmware/rmcore -B build
+```
+
+Useful options, passed as `-D<option>=<value>` when configuring:
+
+| Option | Default | Description |
+|---|---|---|
+| `CMAKE_BUILD_TYPE` | `Release` | `Release` for an optimised build, `Debug` for debugging, `RelWithDebInfo` for both |
+| `CMAKE_INSTALL_PREFIX` | `/usr/local` | Where `cmake --install` puts files |
+
+For example, `cmake -S firmware/rmcore -B build -DCMAKE_BUILD_TYPE=Debug`.
+
+#### Build
+
+```
+cmake --build build -j$(nproc)
+```
+
+This creates the `rmcore` executable in `build/` and the plugin modules in `build/plugins/`.
+
+#### Install (optional)
+
+```
+sudo cmake --install build
+```
+
+This installs:
+
+| Path | Contents |
+|---|---|
+| `<prefix>/bin/rmcore` | Core application |
+| `<prefix>/lib/rmcore/plugins/` | Plugin modules |
+| `<prefix>/lib/rmcore/libbogaudiodsp.so` | Bogaudio DSP library used by the `bog*` plugins |
+| `<prefix>/share/rmcore/config.json` | Default configuration |
+
+#### Run
+
+rmcore is a JACK client and does not start a JACK server itself, so start one first. For example (adjust the ALSA device and period size for your audio interface):
+
+```
+jackd -d alsa -d hw:0 -r 48000 -p 256 &
+```
+
+Then run rmcore, either from the build directory or, if installed, from anywhere:
+
+```
+cd build
+./rmcore -P /dev/ttyS0
+```
+
+rmcore provides an interactive command line. Type `help` for a list of commands. Command line options:
+
+| Option | Description |
+|---|---|
+| `-P`, `--port <device>` | Serial port connected to the _Brain_ (default: `/dev/ttyS0`) |
+| `-p`, `--poly <n>` | Polyphony (1..16) |
+| `-s`, `--snapshot <name>` | Load a snapshot on startup |
+| `-c`, `--config <dir>` | Configuration directory (default: `$XDG_CONFIG_HOME/rmcore`, normally `~/.config/rmcore`) |
+| `-L`, `--plugins <dir>` | Plugin directory (default: `./plugins` if present, otherwise the installed plugin directory) |
+| `-V`, `--verbose <level>` | Verbosity: 0 silent, 1 error, 2 info, 3 debug |
+| `-v`, `--version` | Show version |
+| `-h`, `--help` | Show help |
+
+#### Configure rmcore
+
+User configuration and snapshots are stored in `$XDG_CONFIG_HOME/rmcore` (normally `~/.config/rmcore`), or in the directory given by `--config`. On first run the default [config/config.json](config/config.json) is copied there. Edit that copy to map panels to modules - see [Configuration](#configuration) below for the file format.
+
+Earlier versions stored configuration in `~/modular/config`. Copy any snapshots from there, or run with `--config ~/modular/config`.
+
+### Firmware
+
+There is a PlatformIO project for each firmware, each defined by a _platformio.ini_ file:
+
+| Directory | Firmware |
+|---|---|
+| `firmware/brain` | _Brain_ STM32 - CAN bus manager and serial link to rmcore |
+| `firmware/generic_panel_f103` | Panel firmware, common to all panel types |
+
+Shared headers are in `firmware/include`. Platform and library versions are pinned in each _platformio.ini_ so that builds are reproducible.
+
+#### Install PlatformIO
+
+```
+sudo apt install pipx
+pipx install platformio
+pipx ensurepath
+```
+
+Open a new shell so that `pio` is on the path. The first build of each project downloads the STM32 toolchain and libraries, which takes several minutes and a few hundred MB of disk space.
+
+To flash firmware with an ST-Link programmer, install the PlatformIO udev rules so that the programmer can be used without root:
+
+```
+curl -fsSL https://raw.githubusercontent.com/platformio/platformio-core/develop/platformio/assets/system/99-platformio-udev.rules | sudo tee /etc/udev/rules.d/99-platformio-udev.rules
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+#### Select the panel type
+
+Each panel type uses the same firmware, configured at compile time by `PANEL_TYPE`. Set it in the `build_flags` of `firmware/generic_panel_f103/platformio.ini`, e.g. `-D PANEL_TYPE=11` for the Bogaudio VCO panel. The panel types and their controls are defined in [firmware/include/panel_types.h](firmware/include/panel_types.h).
+
+#### Build
+
+```
+pio run -d firmware/brain
+pio run -d firmware/generic_panel_f103
+```
+
+#### Flash
+
+Connect an ST-Link programmer to the board's SWD programming header, then:
+
+```
+pio run -d firmware/generic_panel_f103 -t upload
+```
+
+Use `-t clean` to remove build output. Use `pio device list` to show connected serial devices.
+
+`tools/test.py` is a serial debug tool that prints panel messages received by the _Brain_ and can set panel LEDs. Run `python3 tools/test.py -h` for usage. It requires pyserial (`sudo apt install python3-serial`).
+
+#### Using an IDE
+
+PlatformIO also works within VSCode. See this [guide](https://github.com/riban-bw/blog/wiki/STM32--development-on-PlatformIO-in-VSCode-on-64-bi-ARM) to using PlatformIO within VSCode over ssh to a Raspberry Pi. Open the firmware directory (e.g. `firmware/brain`) as the project folder.
 
 ## CAN Protocol
 
