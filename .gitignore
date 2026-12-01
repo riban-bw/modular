@@ -9,6 +9,7 @@ firmware/rmcore/include/wavetable.h
 
 # Editor / IDE
 .vscode/
+*.code-workspace
 
 # KiCad caches, backups and per-user state
 *.kicad_prl
@@ -20,3 +21,6 @@ fp-info-cache
 *.kicad_pcb-bak
 _autosave-*
 \#auto_saved_files#
+
+# Python
+__pycache__/

@@ -93,7 +93,7 @@ The runtime model state is stored to and recalled from _snapshot_ files with fil
 
 ## Core / Brain interface
 
-There is a serial port connection between the SBC and _Brain_ STM32 module which is used for communication between _rmcore_ and the module hardware. The `USART` class handles this communication and is documented elsewhere. _rmcore_ uses an instance of `USART` to send commands to the _Brain_ with _void txCmd(uint8_t cmd)` and directly to panels via the _Brain's_ CAN bus pass-through, `void txCAN(uint8_t pnlId, uint8_t opcode, uint8_t* data, uint8_t len)`.
+There is a serial port connection between the SBC and _Brain_ STM32 module which is used for communication between _rmcore_ and the module hardware. The `USART` class handles this communication and is documented in [usart.md](usart.md). The CAN protocol is documented in [can-protocol.md](can-protocol.md). _rmcore_ uses an instance of `USART` to send commands to the _Brain_ with _void txCmd(uint8_t cmd)` and directly to panels via the _Brain's_ CAN bus pass-through, `void txCAN(uint8_t pnlId, uint8_t opcode, uint8_t* data, uint8_t len)`.
 
 Within the main progam loop, `bool processPanels()` is called approximately every millisecond. This reads messages from the USART into a buffer then parses complete messages. (See USART documentation for details of on-the-wire data encoding using COBS.) Changes of state in the hardware are detected. Model state and module plugins are updated.
 
