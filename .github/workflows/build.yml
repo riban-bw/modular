@@ -45,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        project: [brain, generic_panel_f103]
+        project: [brain, generic_panel_f103, universal_panel]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4

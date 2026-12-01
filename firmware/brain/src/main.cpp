@@ -40,7 +40,7 @@ uint8_t usartRxLen = 0;           // Length of usartRxBuffer
 static CAN_message_t canMsg;      // CAN message object used to send and receive
 PANEL_T panels[MAX_PANELS];       // Array of panel configurations (0 used for detection)
 uint8_t detecting = RUN_MODE_INIT; // Panel detection mode
-HardwareSerial Serial1(PA10, PA9); // USART for communication with host
+Uart Serial1(PA10, PA9); // USART for communication with host
 
 // Forward declarations
 void processUsart();
