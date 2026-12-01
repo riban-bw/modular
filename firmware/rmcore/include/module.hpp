@@ -108,8 +108,7 @@ class Module {
                 if (port)
                     m_midiOutput.push_back(port);
             }
-            for (auto& paramName : m_info.params)
-                m_param.emplace_back();
+            m_param.resize(m_info.params.size());
             init(); // Call derived class initalisaton
             jack_set_port_connect_callback(m_jackClient, connectStatic, this);
             jack_set_sample_rate_callback(m_jackClient, samplerateStatic, this);
@@ -275,7 +274,6 @@ class Module {
         }
 
         void onConnect(jack_port_id_t a, jack_port_id_t b, int connect) {
-            bool connected = connect;
             jack_port_t* portA = jack_port_by_id(m_jackClient, a);
             jack_port_t* portB = jack_port_by_id(m_jackClient, b);
             for (auto& input : m_input) {
@@ -310,7 +308,7 @@ class Module {
             @note   Module should call this to update its internal state
         */
         void setLed(uint8_t led, uint8_t mode, const uint8_t* colour1, const uint8_t* colour2) {
-            if (led >= m_led.size() || mode == m_led[led].mode && (std::memcmp(colour1, m_led[led].colour1, 3) == 0) && (std::memcmp(colour2, m_led[led].colour2, 3) == 0))
+            if ((led >= m_led.size()) || (mode == m_led[led].mode && (std::memcmp(colour1, m_led[led].colour1, 3) == 0) && (std::memcmp(colour2, m_led[led].colour2, 3) == 0)))
                 return;
             m_led[led].mode = mode;
             std::memcpy(m_led[led].colour1, colour1, 3);

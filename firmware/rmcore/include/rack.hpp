@@ -36,7 +36,7 @@ struct Port {
                 sprintf(nameBuffer, "%s[%u]", name.c_str(), channel + 1);
             else
                 sprintf(nameBuffer, "%s", name.c_str());
-            if ((channel == 0) || poly && channel < polyphony) {
+            if ((channel == 0) || (poly && channel < polyphony)) {
                 m_port[channel] = jack_port_register(jackClient, nameBuffer, JACK_DEFAULT_AUDIO_TYPE, input ? JackPortIsInput : JackPortIsOutput, 0);
             }
             else

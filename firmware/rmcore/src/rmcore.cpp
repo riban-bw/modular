@@ -57,7 +57,7 @@ uint32_t g_xruns = 0;
 std::string g_stateName;
 std::time_t g_nextSaveTime = 0;
 bool g_dirty = false;
-std::string g_portName = "/dev/tty/S0"; // Serial port name
+std::string g_portName = "/dev/ttyS0"; // Serial port name
 USART* g_usart = nullptr; // Pointer to serial port
 json g_config; // Global configuration, stored as json structure
 std::map <uint8_t, PANEL_T> g_panels; // Map of panel structures indexed by panel id
@@ -825,7 +825,6 @@ bool processPanels() {
                     break;
                 }
                 case CAN_MSG_QUADENC: {
-                    debug("Panel %u encoder %u: %0.03f - %u\n", g_usart->rxData[0], g_usart->rxData[1] + 1, value, int(value * 255.0));
                     controlIdx = g_usart->rxData[1];
                     if (g_config["panels"][panelType]["encs"][controlIdx] == nullptr) {
                         error("Bad encoder index %s on panel %u.\n", uuid.c_str(), g_usart->rxData[1]);
@@ -833,6 +832,7 @@ bool processPanels() {
                     }
                     paramId = g_config["panels"][panelType]["encs"][controlIdx];
                     int8_t val = g_usart->rxData[2];
+                    debug("Panel %u encoder %u: %d\n", g_usart->rxData[0], g_usart->rxData[1] + 1, val);
                     g_moduleManager.setParam(uuid, paramId, val);
                     break;
                 }
