@@ -282,10 +282,10 @@ void loop()
           panels[0].version = canMsg.data.high;
           panels[0].lastUpdate = now;
           panelId = canMsg.id & 0x3F;
-          memcpy(panels[panelId], panels[0], sizeof(PANEL_T));
+          memcpy(panels + panelId, panels, sizeof(PANEL_T));
           // Inform host of new panel
           uint8_t data[23] = {0xFF, HOST_CMD_PNL_INFO, panelId};
-          memcpy(data + 2, 20, panels[panelId]);
+          memcpy(data + 2, panels + panelId, 20);
           usartTx(data, 23);
           detecting = RUN_MODE_READY;
         }

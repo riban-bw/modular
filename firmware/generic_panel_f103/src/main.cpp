@@ -112,6 +112,7 @@ void loop()
         // 1s actions
         nextSec = now + 1000;
         if (now > nextAlive) {
+          uint8_t i = 0;
           canMsg.id = CAN_MSG_ALIVE;
           canMsg.dlc = 0;
           canMsg.ide = IDStd;

@@ -136,7 +136,7 @@ int MIDI::process(jack_nframes_t frames) {
                     m_heldNotes.push_back(m_outputValue[poly]);
                     break;
                 }
-                // fall through if val==0 for note off 
+                [[fallthrough]]; // fall through if val==0 for note off
             case 0x80:
                 // Note off
                 note = midiEvent.buffer[1];
